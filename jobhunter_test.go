@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"os"
 	"path/filepath"
@@ -117,5 +118,18 @@ func TestMailRingBuffer(t *testing.T) {
 	}
 	if p := prune(big, time.Now()); len(p) != mailMaxRecs || p[0].Subject != "50" {
 		t.Fatalf("cap: kept %d, first %s", len(p), p[0].Subject)
+	}
+}
+
+// A broken TMPDIR (as on the phone) must not stop Claude from starting.
+func TestAskIgnoresBrokenTmpdir(t *testing.T) {
+	t.Setenv("JH_DIR", t.TempDir())
+	t.Setenv("TMPDIR", filepath.Join(t.TempDir(), "does-not-exist"))
+	t.Setenv("TMP", os.Getenv("TMPDIR"))
+	t.Setenv("TEMP", os.Getenv("TMPDIR"))
+	t.Setenv("CLAUDE_BIN", "definitely-not-installed")
+	_, err := ask(context.Background(), "haiku", "s", "p")
+	if err == nil || strings.Contains(err.Error(), "chdir") {
+		t.Fatalf("want a 'not found' error from running the binary, got %v", err)
 	}
 }

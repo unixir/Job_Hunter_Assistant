@@ -41,7 +41,7 @@ func (a *App) alert(subject, body string) {
 }
 
 // runOnce is one full search: fetch, filter, score, prepare resumes, email.
-func (a *App) runOnce(ctx context.Context) (summary string, err error) {
+func (a *App) runOnce(ctx context.Context, force bool) (summary string, err error) {
 	cfg := loadConfig(a.dir)
 	master, raw, err := loadResume(a.dir)
 	if err != nil {
@@ -53,7 +53,7 @@ func (a *App) runOnce(ctx context.Context) (summary string, err error) {
 	var all []Job
 	var fetchErrs []string
 	for _, s := range sources() {
-		if time.Since(st.LastFetch[s.name]) < s.every-time.Minute {
+		if !force && time.Since(st.LastFetch[s.name]) < s.every-time.Minute {
 			continue
 		}
 		js, err := s.fetch(ctx)
@@ -168,6 +168,11 @@ func (a *App) runOnce(ctx context.Context) (summary string, err error) {
 		made++
 	}
 	st.save()
+
+	// A failed run (e.g. Claude unavailable) must not use up the boards' fetch gap: those postings were never judged.
+	if runErr != nil {
+		st.LastFetch = map[string]time.Time{}
+	}
 
 	// 5. Emails.
 	a.mailNew()

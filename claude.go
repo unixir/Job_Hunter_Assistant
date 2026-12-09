@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"os/exec"
+	"path/filepath"
 	"strings"
 	"time"
 )
@@ -23,7 +24,13 @@ func ask(ctx context.Context, model, system, prompt string) (string, error) {
 	}
 	cmd := exec.CommandContext(ctx, bin, "-p", "--output-format", "json", "--model", model,
 		"--no-session-persistence", "--tools", "", "--system-prompt", system)
-	cmd.Dir = os.TempDir() // no project files, no CLAUDE.md picked up
+	// An empty folder of our own: no project files or CLAUDE.md get picked up. (os.TempDir() is not used: on the
+	// phone Android leaks TMPDIR=/data/local/tmp, which does not exist inside the Debian chroot.)
+	work := filepath.Join(env("JH_DIR", "data"), "work")
+	if err := os.MkdirAll(work, 0o755); err != nil {
+		return "", err
+	}
+	cmd.Dir = work
 	cmd.Stdin = strings.NewReader(prompt)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
@@ -33,10 +40,13 @@ func ask(ctx context.Context, model, system, prompt string) (string, error) {
 	var r struct {
 		IsError bool   `json:"is_error"`
 		Result  string `json:"result"`
+		Usage   Usage  `json:"usage"`
 	}
 	if err := json.Unmarshal(out.Bytes(), &r); err != nil {
 		return "", fmt.Errorf("claude: unreadable output: %.200s", out.String())
 	}
+	r.Usage.Model = model
+	recordUsage(env("JH_DIR", "data"), r.Usage)
 	if r.IsError {
 		return "", fmt.Errorf("claude: %s", r.Result) // e.g. "Invalid API key" / usage limit reached
 	}

@@ -33,13 +33,13 @@ Any contract, freelance, contract-to-hire or fixed-term role must be flagged con
 The candidate is senior (8+ years in software, about 3 years of .NET full-stack). Primary stack: C#/.NET, ASP.NET Core, React, TypeScript, PostgreSQL/SQL Server, Azure.
 
 TASK
-For each job below return one object. match = 0-100 percent fit for this candidate (stack, seniority, domain); give a low match when the main stack is not .NET/React, or when seniority is far off. location_ok = acceptable under the location rules above. remote_international = remote AND open to candidates in India. apply_email = an address the posting tells applicants to email their resume/application to, copied exactly from the posting, else "". wants_cover_letter = the posting explicitly asks for a cover letter or covering note. reason = one short sentence.
+For each job below return one object. match = 0-100 percent fit for this candidate (stack, seniority, domain); give a low match when the main stack is not .NET/React, or when seniority is far off. location_ok = acceptable under the location rules above. remote_international = remote AND open to candidates in India. apply_email = an address the posting tells applicants to email their resume/application to, copied exactly from the posting, else "". wants_cover_letter = the posting explicitly asks for a cover letter or covering note. reason = at most 12 words.
 Return exactly: [{"id":"..","match":0,"reason":"..","contract":false,"location_ok":true,"remote_international":false,"apply_email":"","wants_cover_letter":false}, ...]
 
 JOBS
 `, profile, strings.Join(cfg.Titles, "; "), strings.Join(cfg.Locations, "; "))
 	for _, j := range batch {
-		fmt.Fprintf(&b, "\n### id=%s\nTitle: %s\nCompany: %s\nLocation: %s\nType: %s\n%s\n", j.ID, j.Title, j.Company, j.Location, j.Type, clip(j.Text, 3500))
+		fmt.Fprintf(&b, "\n### id=%s\nTitle: %s\nCompany: %s\nLocation: %s\nType: %s\n%s\n", j.ID, j.Title, j.Company, j.Location, j.Type, clip(j.Text, 2200))
 	}
 	return b.String()
 }

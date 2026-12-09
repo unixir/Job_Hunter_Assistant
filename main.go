@@ -34,7 +34,7 @@ func main() {
 	}
 	switch cmd {
 	case "once": // one search now, then exit (testing)
-		s, err := a.runOnce(ctx)
+		s, err := a.runOnce(ctx, true)
 		a.st.save()
 		log.Printf("done: %s (err: %v)", s, err)
 	case "demo": // tailor a built-in sample posting: shows exactly what a "ready" folder looks like
@@ -79,7 +79,7 @@ func daemon(ctx context.Context, a *App) {
 			_ = os.Remove(trigger)
 			s.Running = true
 			_ = saveJSON(statusPath, s)
-			sum, err := a.runOnce(ctx)
+			sum, err := a.runOnce(ctx, tErr == nil) // "Run now" ignores the per-board fetch gap
 			a.st.save()
 			s.Running, s.LastRun, s.LastSummary, s.LastError = false, time.Now(), sum, ""
 			if err != nil {
