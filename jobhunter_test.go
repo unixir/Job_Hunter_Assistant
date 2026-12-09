@@ -1,10 +1,13 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestApplyEmails(t *testing.T) {
@@ -90,5 +93,29 @@ func TestPriorityAndMailOutbox(t *testing.T) {
 	}
 	if fs, _ := os.ReadDir(filepath.Join(dir, "outbox")); len(fs) != 1 {
 		t.Fatal("unsent mail must land in outbox/")
+	}
+}
+
+func TestMailRingBuffer(t *testing.T) {
+	dir := t.TempDir()
+	t.Setenv("MAIL_PROVIDER", "")
+	// An old entry is already on disk; a new mail must push it out, but keep the recent one.
+	old := []MailRec{{Time: time.Now().Add(-31 * 24 * time.Hour), Subject: "old"}, {Time: time.Now().Add(-29 * 24 * time.Hour), Subject: "recent"}}
+	_ = saveJSON(filepath.Join(dir, "mails.json"), old)
+	if err := sendMail(dir, "new", "1. Senior .NET - Acme\n   https://example.com/apply"); err != nil {
+		t.Fatal(err)
+	}
+	var got []MailRec
+	b, _ := os.ReadFile(filepath.Join(dir, "mails.json"))
+	_ = json.Unmarshal(b, &got)
+	if len(got) != 2 || got[0].Subject != "recent" || got[1].Subject != "new" || !strings.Contains(got[1].Body, "https://example.com/apply") || got[1].Sent {
+		t.Fatalf("buffer = %+v", got)
+	}
+	big := make([]MailRec, mailMaxRecs+50)
+	for i := range big {
+		big[i] = MailRec{Time: time.Now(), Subject: strconv.Itoa(i)}
+	}
+	if p := prune(big, time.Now()); len(p) != mailMaxRecs || p[0].Subject != "50" {
+		t.Fatalf("cap: kept %d, first %s", len(p), p[0].Subject)
 	}
 }

@@ -15,6 +15,12 @@ import (
 // Choose the service with MAIL_PROVIDER = resend | brevo | sendgrid and give MAIL_API_KEY, MAIL_FROM, MAIL_TO.
 // Until those are set, messages are written to data/outbox/ so nothing is lost.
 func sendMail(dir, subject, body string) error {
+	err := deliver(dir, subject, body)
+	logMail(dir, subject, body, err) // every mail is kept for 30 days, delivered or not
+	return err
+}
+
+func deliver(dir, subject, body string) error {
 	prov, key, from, to := os.Getenv("MAIL_PROVIDER"), os.Getenv("MAIL_API_KEY"), os.Getenv("MAIL_FROM"), os.Getenv("MAIL_TO")
 	if prov == "" || key == "" || from == "" || to == "" {
 		out := filepath.Join(dir, "outbox")
