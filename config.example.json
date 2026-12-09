@@ -1,0 +1,13 @@
+{
+  "intervalHours": 3,
+  "minMatch": 70,
+  "paused": false,
+  "excludeContract": true,
+  "titles": ["Senior .NET Developer", "Senior Full Stack Developer (.NET + React)"],
+  "locations": ["Remote, open to candidates in India / worldwide (TOP PRIORITY)", "Mumbai", "Navi Mumbai", "Pune", "Gujarat"],
+  "scoreModel": "haiku",
+  "tailorModel": "sonnet",
+  "maxScoredPerRun": 40,
+  "maxTailorPerRun": 6,
+  "digestHourIST": 8
+}
