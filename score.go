@@ -28,7 +28,7 @@ func scorePrompt(cfg Config, profile string, batch []Job) string {
 WHAT THE CANDIDATE WANTS
 Titles: %s
 Locations in priority order: %s
-Remote work that is open to someone living in India (worldwide / Asia / APAC / "anywhere") is the TOP priority. Remote roles restricted to specific countries that exclude India (US only, EU only, UK only, "must be located in ...", US time zones with US work authorization) are NOT acceptable. On-site or hybrid is only acceptable in Mumbai, Navi Mumbai, Pune or Gujarat.
+Remote work that is open to someone living in India (worldwide / Asia / APAC / "anywhere") is the TOP priority. Remote roles restricted to specific countries that exclude India (US only, EU only, UK only, "must be located in ...", US time zones with US work authorization) are NOT acceptable. On-site or hybrid is only acceptable in Mumbai, Navi Mumbai, Pune or Gujarat. A job board's "Remote" label can be wrong: if the description names an office or city to work from (often near the end, e.g. "Location: ... Office Hyderabad"), or says hybrid/on-site, judge by that, and then remote_international is false.
 Any contract, freelance, contract-to-hire or fixed-term role must be flagged contract=true (a permanent/full-time job that merely mentions "smart contracts" or "contract management" is NOT a contract job).
 The candidate is senior (8+ years in software, about 3 years of .NET full-stack). Primary stack: C#/.NET, ASP.NET Core, React, TypeScript, PostgreSQL/SQL Server, Azure.
 
@@ -39,9 +39,17 @@ Return exactly: [{"id":"..","match":0,"reason":"..","contract":false,"location_o
 JOBS
 `, profile, strings.Join(cfg.Titles, "; "), strings.Join(cfg.Locations, "; "))
 	for _, j := range batch {
-		fmt.Fprintf(&b, "\n### id=%s\nTitle: %s\nCompany: %s\nLocation: %s\nType: %s\n%s\n", j.ID, j.Title, j.Company, j.Location, j.Type, clip(j.Text, 2200))
+		fmt.Fprintf(&b, "\n### id=%s\nTitle: %s\nCompany: %s\nLocation: %s\nType: %s\n%s\n", j.ID, j.Title, j.Company, j.Location, j.Type, brief(j.Text))
 	}
 	return b.String()
+}
+
+// brief keeps the start and the end of a description: office locations and addresses usually come last.
+func brief(s string) string {
+	if len(s) <= 2200 {
+		return s
+	}
+	return clip(s, 1700) + " … " + s[len(s)-500:]
 }
 
 func clip(s string, n int) string {

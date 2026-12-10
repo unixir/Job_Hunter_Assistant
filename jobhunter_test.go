@@ -133,3 +133,13 @@ func TestAskIgnoresBrokenTmpdir(t *testing.T) {
 		t.Fatalf("want a 'not found' error from running the binary, got %v", err)
 	}
 }
+
+func TestBriefKeepsTheEnd(t *testing.T) {
+	s := strings.Repeat("x", 5000) + " Location: APAC Home Office Hyderabad IN"
+	if b := brief(s); !strings.Contains(b, "Hyderabad") || len(b) > 2300 {
+		t.Fatalf("brief lost the location or is too long (%d)", len(b))
+	}
+	if brief("short") != "short" {
+		t.Fatal("short text changed")
+	}
+}
