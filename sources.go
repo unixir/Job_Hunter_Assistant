@@ -4,10 +4,13 @@ import (
 	"context"
 	"encoding/json"
 	"encoding/xml"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/url"
+	"os"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -46,8 +49,10 @@ func get(ctx context.Context, u string, v any, xmlOut bool) error {
 
 const textCap = 6000
 
-func sources() []source {
-	return []source{
+// sources lists the boards to search, without the ones turned off in the panel. Adzuna and Jooble search by your
+// job titles and need a free API key in data/.env; without one they are left out.
+func sources(cfg Config) []source {
+	all := []source{
 		{"remotive", 6 * time.Hour, fetchRemotive},
 		{"remoteok", 3 * time.Hour, fetchRemoteOK},
 		{"himalayas", 3 * time.Hour, fetchHimalayas},
@@ -55,6 +60,19 @@ func sources() []source {
 		{"arbeitnow", 6 * time.Hour, fetchArbeitnow},
 		{"hn", 12 * time.Hour, fetchHN},
 	}
+	if os.Getenv("ADZUNA_APP_ID") != "" && os.Getenv("ADZUNA_APP_KEY") != "" {
+		all = append(all, source{"adzuna", 6 * time.Hour, func(ctx context.Context) ([]Job, error) { return fetchAdzuna(ctx, cfg.Titles) }})
+	}
+	if os.Getenv("JOOBLE_KEY") != "" {
+		all = append(all, source{"jooble", 12 * time.Hour, func(ctx context.Context) ([]Job, error) { return fetchJooble(ctx, cfg.Titles) }})
+	}
+	var out []source
+	for _, s := range all {
+		if !slices.Contains(cfg.SkipSources, s.name) {
+			out = append(out, s)
+		}
+	}
+	return out
 }
 
 func fetchRemotive(ctx context.Context) ([]Job, error) {
@@ -205,6 +223,85 @@ func fetchHN(ctx context.Context) ([]Job, error) {
 			company, _, _ := strings.Cut(first, "|")
 			out = append(out, Job{ID: "hn:" + x.ID, Source: "HN Who's hiring", Title: first[:min(len(first), 160)], Company: strings.TrimSpace(company),
 				Location: "see posting", URL: "https://news.ycombinator.com/item?id=" + x.ID, Text: text, Posted: time.Unix(x.Created, 0)})
+		}
+	}
+	return out, nil
+}
+
+// adzunaAPI and joobleAPI are vars so tests can point them at a fake server.
+var adzunaAPI, joobleAPI = "https://api.adzuna.com/v1/api/jobs/in/search/1", "https://jooble.org/api/"
+
+// queries turns the job titles into short search phrases ("Senior Full Stack Developer (.NET + React)" →
+// "Senior Full Stack Developer"); at most 3, to stay inside the free API limits.
+func queries(titles []string) []string {
+	var out []string
+	for _, t := range titles {
+		t, _, _ = strings.Cut(t, "(")
+		if t = strings.TrimSpace(t); t != "" && len(out) < 3 {
+			out = append(out, t)
+		}
+	}
+	return out
+}
+
+func fetchAdzuna(ctx context.Context, titles []string) ([]Job, error) {
+	var out []Job
+	for _, q := range queries(titles) {
+		var r struct {
+			Results []struct {
+				ID, Title, Description, Created string
+				URL                             string `json:"redirect_url"`
+				ContractType                    string `json:"contract_type"`
+				Company                         struct {
+					DisplayName string `json:"display_name"`
+				}
+				Location struct {
+					DisplayName string `json:"display_name"`
+				}
+			}
+		}
+		u := adzunaAPI + "?" + url.Values{"app_id": {os.Getenv("ADZUNA_APP_ID")}, "app_key": {os.Getenv("ADZUNA_APP_KEY")},
+			"what": {q}, "results_per_page": {"50"}, "max_days_old": {"7"}, "sort_by": {"date"}, "content-type": {"application/json"}}.Encode()
+		if err := get(ctx, u, &r, false); err != nil {
+			return out, errors.New(strings.ReplaceAll(err.Error(), os.Getenv("ADZUNA_APP_KEY"), "KEY")) // keep the key out of logs
+		}
+		for _, j := range r.Results {
+			t, _ := time.Parse(time.RFC3339, j.Created)
+			out = append(out, Job{ID: "adzuna:" + j.ID, Source: "Adzuna", Title: plain(j.Title, 200), Company: j.Company.DisplayName,
+				Location: j.Location.DisplayName, Type: j.ContractType, URL: j.URL, Text: plain(j.Description, textCap), Posted: t})
+		}
+	}
+	return out, nil
+}
+
+func fetchJooble(ctx context.Context, titles []string) ([]Job, error) {
+	var out []Job
+	for _, q := range queries(titles) {
+		body, _ := json.Marshal(map[string]string{"keywords": q, "location": "India"})
+		req, _ := http.NewRequestWithContext(ctx, "POST", joobleAPI+os.Getenv("JOOBLE_KEY"), strings.NewReader(string(body)))
+		req.Header.Set("Content-Type", "application/json")
+		res, err := httpc.Do(req)
+		if err != nil {
+			return out, errors.New("jooble: request failed") // the error text contains the URL, which holds the key
+		}
+		var r struct {
+			Jobs []struct {
+				ID                                                     json.Number
+				Title, Location, Snippet, Type, Link, Company, Updated string
+			}
+		}
+		err = json.NewDecoder(io.LimitReader(res.Body, 20<<20)).Decode(&r)
+		res.Body.Close()
+		if res.StatusCode != 200 {
+			return out, fmt.Errorf("jooble: HTTP %d", res.StatusCode)
+		}
+		if err != nil {
+			return out, fmt.Errorf("jooble: %v", err)
+		}
+		for _, j := range r.Jobs {
+			t, _ := time.Parse("2006-01-02T15:04:05", j.Updated[:min(19, len(j.Updated))])
+			out = append(out, Job{ID: "jooble:" + j.ID.String(), Source: "Jooble", Title: plain(j.Title, 200), Company: j.Company,
+				Location: j.Location, Type: j.Type, URL: j.Link, Text: plain(j.Snippet, textCap), Posted: t})
 		}
 	}
 	return out, nil

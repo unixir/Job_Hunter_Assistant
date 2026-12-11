@@ -3,6 +3,9 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -141,5 +144,42 @@ func TestBriefKeepsTheEnd(t *testing.T) {
 	}
 	if brief("short") != "short" {
 		t.Fatal("short text changed")
+	}
+}
+
+func TestAdzunaJooble(t *testing.T) {
+	var asked []string
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		asked = append(asked, r.Method+" "+r.URL.Path+" "+r.URL.Query().Get("what"))
+		if r.Method == "POST" {
+			fmt.Fprint(w, `{"jobs":[{"id":-123456789012,"title":"Senior <b>.NET</b> Developer","location":"Pune","snippet":"C# and React","type":"Full-time","link":"https://jooble.org/x","company":"Acme","updated":"2026-12-10T08:00:00.0000000"}]}`)
+			return
+		}
+		fmt.Fprint(w, `{"results":[{"id":"42","title":"Full Stack Developer","description":"ASP.NET Core","created":"2026-12-10T08:00:00Z","redirect_url":"https://adzuna.in/x","company":{"display_name":"Beta"},"location":{"display_name":"Mumbai"}}]}`)
+	}))
+	defer srv.Close()
+	adzunaAPI, joobleAPI = srv.URL+"/adzuna", srv.URL+"/jooble/"
+	t.Setenv("ADZUNA_APP_ID", "id")
+	t.Setenv("ADZUNA_APP_KEY", "secret")
+	t.Setenv("JOOBLE_KEY", "jk")
+	titles := []string{"Senior Full Stack Developer (.NET + React)", " ", "A", "B", "C"}
+	a, err := fetchAdzuna(context.Background(), titles)
+	if err != nil || len(a) != 3 || a[0].ID != "adzuna:42" || a[0].Company != "Beta" || a[0].Posted.IsZero() {
+		t.Fatalf("adzuna %v %+v", err, a)
+	}
+	j, err := fetchJooble(context.Background(), titles[:1])
+	if err != nil || len(j) != 1 || j[0].ID != "jooble:-123456789012" || j[0].Title != "Senior .NET Developer" || j[0].Posted.IsZero() {
+		t.Fatalf("jooble %v %+v", err, j)
+	}
+	if asked[0] != "GET /adzuna Senior Full Stack Developer" || asked[3] != "POST /jooble/jk " {
+		t.Fatalf("requests %q", asked)
+	}
+	if ok, why := relevant(a[0]); !ok {
+		t.Fatalf("adzuna job filtered: %s", why)
+	}
+	n := len(sources(Config{SkipSources: []string{"jooble"}}))
+	t.Setenv("ADZUNA_APP_KEY", "")
+	if m := len(sources(Config{})); n != 7 || m != 7 { // 6 boards + adzuna (jooble off); then jooble on, adzuna without key
+		t.Fatalf("sources %d %d", n, m)
 	}
 }

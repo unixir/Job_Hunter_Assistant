@@ -21,6 +21,7 @@ type Config struct {
 	MaxScoredPerRun int      `json:"maxScoredPerRun"` // caps Claude usage per search
 	MaxTailorPerRun int      `json:"maxTailorPerRun"`
 	DigestHourIST   int      `json:"digestHourIST"` // daily summary email, -1 = off
+	SkipSources     []string `json:"skipSources"`   // job boards turned off in the M30 panel
 }
 
 func defaultConfig() Config {

@@ -52,7 +52,7 @@ func (a *App) runOnce(ctx context.Context, force bool) (summary string, err erro
 	// 1. Fetch from every board that is due.
 	var all []Job
 	var fetchErrs []string
-	for _, s := range sources() {
+	for _, s := range sources(cfg) {
 		if !force && time.Since(st.LastFetch[s.name]) < s.every-time.Minute {
 			continue
 		}
@@ -181,7 +181,7 @@ func (a *App) runOnce(ctx context.Context, force bool) (summary string, err erro
 		a.alert("Job hunter: Claude problem", "The job search could not use Claude:\n\n"+runErr.Error()+
 			"\n\nIf this says the token is invalid or expired, run `claude setup-token` on the PC and put the new token in the phone's data/.env (CLAUDE_CODE_OAUTH_TOKEN).\nIf it says a usage limit was reached, it fixes itself when the limit resets.")
 	}
-	if len(fetchErrs) > 0 && len(fetchErrs) == len(sources()) {
+	if len(fetchErrs) > 0 && len(fetchErrs) == len(sources(cfg)) {
 		a.alert("Job hunter: no job board reachable", strings.Join(fetchErrs, "\n"))
 	}
 	summary = fmt.Sprintf("%d postings fetched, %d skipped by filters, %d scored, %d resumes prepared", len(all), skipped, scored, made)
